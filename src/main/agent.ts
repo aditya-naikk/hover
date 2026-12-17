@@ -387,7 +387,7 @@ export class Agent {
     // Gemini models are trained to point on a 0-1000 grid; the others point in pixels.
     this.grid = settings.model.provider === 'google' ? 1000 : 0;
     this.imageLimit = imageLimitFor(settings.model.provider, settings.model.id);
-    this.useElements = settings.screenAccess && settings.actionsEnabled && this.deps.platform === 'win32' && Boolean(this.deps.elements);
+    this.useElements = settings.screenAccess && settings.actionsEnabled && (this.deps.platform === 'win32' || this.deps.platform === 'darwin') && Boolean(this.deps.elements);
 
     let screenshot: ImageData | undefined;
     let displayNote = '';

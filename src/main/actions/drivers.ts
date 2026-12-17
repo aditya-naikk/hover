@@ -8,6 +8,7 @@
 
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
 import type { KeyCombo, Modifier } from './keys';
+import { macElementsCommand, parseMacElements } from './mac-elements';
 
 export type InputAction =
   | { type: 'click'; x: number; y: number; button: 'left' | 'right'; count: 1 | 2 }
@@ -381,6 +382,16 @@ export function buildCommand(platform: NodeJS.Platform, action: InputAction): Co
   throw new Error(`Controlling apps is not supported on ${platform}`);
 }
 
+/** Runs a command and resolves with what it printed. */
+function runOutput(cmd: Command, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd.file, cmd.args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (!err) return resolve(String(stdout));
+      reject(new Error(stderr.trim().split('\n').pop() || err.message));
+    });
+  });
+}
+
 function run(cmd: Command, timeoutMs = 15_000): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile(cmd.file, cmd.args, { timeout: timeoutMs, windowsHide: true }, (err, _stdout, stderr) => {
@@ -615,7 +626,7 @@ export async function activeWindowRect(platform: NodeJS.Platform = process.platf
   }
 }
 
-/** Something in the front window that can be clicked: its kind, its name and its bounds in physical pixels. */
+/** Something in the front window that can be clicked: its kind, its name and its bounds (physical pixels on Windows, points on macOS). */
 export interface ScreenElement {
   kind: string;
   name: string;
@@ -643,11 +654,19 @@ export function parseElements(text: string): ScreenElement[] {
 }
 
 /**
- * Windows: the buttons, links, fields and other controls of the window the
- * user is working in, with their bounds in physical pixels. Null elsewhere or
- * when they cannot be read; an empty list when the app does not describe itself.
+ * The buttons, links, fields and other controls of the window the user is
+ * working in: through UI Automation on Windows (bounds in physical pixels) and
+ * the Accessibility API on macOS (bounds in points). Null elsewhere or when
+ * they cannot be read; an empty list when the app does not describe itself.
  */
 export async function listElements(platform: NodeJS.Platform = process.platform): Promise<ScreenElement[] | null> {
+  if (platform === 'darwin') {
+    try {
+      return parseMacElements(await runOutput(macElementsCommand(process.pid), 3000));
+    } catch {
+      return null;
+    }
+  }
   if (platform !== 'win32' || windowsHost.broken) return null;
   try {
     const pid = process.pid;

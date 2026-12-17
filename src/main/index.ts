@@ -270,6 +270,10 @@ async function releaseFocus(): Promise<void> {
 async function screenTargets(): Promise<ScreenTarget[] | null> {
   const found = await listElements();
   if (!found) return null;
+  // macOS reports points already in Electron's desktop space; Windows reports physical pixels.
+  if (process.platform === 'darwin') {
+    return found.map((el) => ({ kind: el.kind, name: el.name, x: Math.round(el.x + el.width / 2), y: Math.round(el.y + el.height / 2), bounds: { x: el.x, y: el.y, width: el.width, height: el.height } }));
+  }
   return found.map((el) => {
     const middle = screen.screenToDipPoint({ x: Math.round(el.x + el.width / 2), y: Math.round(el.y + el.height / 2) });
     const bounds = screen.screenToDipRect(null, { x: el.x, y: el.y, width: el.width, height: el.height });
